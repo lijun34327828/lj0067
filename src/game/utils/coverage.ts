@@ -1,5 +1,6 @@
 import type { LevelConfig, PlacedComponent } from '../types';
 import { COMPONENTS } from '../config';
+import { getComponentEffectiveSize } from './collision';
 
 export function calculateCoverage(
   level: LevelConfig,
@@ -19,8 +20,9 @@ export function calculateCoverage(
     const comp = COMPONENTS.find(c => c.id === placed.componentId);
     if (!comp || !comp.isGreen) continue;
     
-    for (let x = placed.gridX; x < placed.gridX + comp.width; x++) {
-      for (let y = placed.gridY; y < placed.gridY + comp.height; y++) {
+    const size = getComponentEffectiveSize(placed);
+    for (let x = placed.gridX; x < placed.gridX + size.width; x++) {
+      for (let y = placed.gridY; y < placed.gridY + size.height; y++) {
         greenCovered.add(`${x},${y}`);
       }
     }

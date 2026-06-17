@@ -20,6 +20,7 @@ export interface PlacedComponent {
   componentId: string;
   gridX: number;
   gridY: number;
+  rotation: 0 | 90 | 180 | 270;
   placedAt: number;
 }
 
@@ -43,6 +44,7 @@ export interface GameState {
   currentLevel: number;
   placedComponents: PlacedComponent[];
   history: PlacedComponent[][];
+  future: PlacedComponent[][];
   unlockedLevels: number[];
   unlockedComponents: string[];
   showVictory: boolean;

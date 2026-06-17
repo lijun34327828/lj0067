@@ -1,5 +1,6 @@
-import type { LevelConfig, PlacedComponent, LandscapeComponent } from '../types';
+import type { LevelConfig, PlacedComponent } from '../types';
 import { COMPONENTS } from '../config';
+import { getComponentEffectiveSize } from './collision';
 
 export function checkPathExists(
   level: LevelConfig,
@@ -21,8 +22,9 @@ export function checkPathExists(
     const comp = COMPONENTS.find(c => c.id === placed.componentId);
     if (!comp) continue;
     if (comp.isPath) continue;
-    for (let x = placed.gridX; x < placed.gridX + comp.width; x++) {
-      for (let y = placed.gridY; y < placed.gridY + comp.height; y++) {
+    const size = getComponentEffectiveSize(placed);
+    for (let x = placed.gridX; x < placed.gridX + size.width; x++) {
+      for (let y = placed.gridY; y < placed.gridY + size.height; y++) {
         blocked.add(`${x},${y}`);
       }
     }

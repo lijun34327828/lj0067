@@ -4,6 +4,13 @@ import { isObstacleAt } from '../utils/collision';
 
 const LOGIC_CANVAS_ID = 'logic-canvas-9827';
 
+export interface SelectionBox {
+  startPixelX: number;
+  startPixelY: number;
+  endPixelX: number;
+  endPixelY: number;
+}
+
 export class LogicCanvas9827 {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -80,7 +87,9 @@ export function renderInteractionCanvas(
   placedComponents: PlacedComponent[],
   dragPreview: { componentId: string; gridX: number; gridY: number; canPlace: boolean } | null,
   hoveredInstance: string | null,
-  selectedInstance: string | null
+  selectedInstanceIds: string[],
+  selectionBox: SelectionBox | null,
+  movePreview: Array<{ instanceId: string; gridX: number; gridY: number; canPlace: boolean }> | null
 ) {
   const width = level.gridWidth * cellSize;
   const height = level.gridHeight * cellSize;
@@ -92,18 +101,35 @@ export function renderInteractionCanvas(
   drawObstacles(ctx, level, cellSize);
   drawEntranceExit(ctx, level, cellSize);
 
+  const selectedSet = new Set(selectedInstanceIds);
+
   for (const placed of placedComponents) {
     const comp = COMPONENTS.find(c => c.id === placed.componentId);
     if (!comp) continue;
+
+    const isInMovePreview = movePreview?.find(m => m.instanceId === placed.instanceId);
+    if (isInMovePreview) continue;
+
     drawComponent(
       ctx,
       comp,
       placed.gridX,
       placed.gridY,
+      placed.rotation,
       cellSize,
       hoveredInstance === placed.instanceId,
-      selectedInstance === placed.instanceId
+      selectedSet.has(placed.instanceId)
     );
+  }
+
+  if (movePreview && movePreview.length > 0) {
+    for (const mp of movePreview) {
+      const placed = placedComponents.find(p => p.instanceId === mp.instanceId);
+      if (!placed) continue;
+      const comp = COMPONENTS.find(c => c.id === placed.componentId);
+      if (!comp) continue;
+      drawMovePreview(ctx, comp, mp.gridX, mp.gridY, placed.rotation, cellSize, mp.canPlace);
+    }
   }
 
   if (dragPreview) {
@@ -111,6 +137,14 @@ export function renderInteractionCanvas(
     if (comp) {
       drawDragPreview(ctx, comp, dragPreview.gridX, dragPreview.gridY, cellSize, dragPreview.canPlace);
     }
+  }
+
+  if (selectionBox) {
+    drawSelectionBox(ctx, selectionBox);
+  }
+
+  if (selectedInstanceIds.length >= 2) {
+    drawMultiSelectionOutline(ctx, placedComponents, selectedInstanceIds, cellSize);
   }
 }
 
@@ -239,44 +273,56 @@ function drawComponent(
   comp: typeof COMPONENTS[number],
   gridX: number,
   gridY: number,
+  rotation: 0 | 90 | 180 | 270,
   cellSize: number,
   hovered: boolean,
   selected: boolean
 ) {
+  const effW = (rotation === 90 || rotation === 270 ? comp.height : comp.width) * cellSize;
+  const effH = (rotation === 90 || rotation === 270 ? comp.width : comp.height) * cellSize;
   const px = gridX * cellSize;
   const py = gridY * cellSize;
-  const w = comp.width * cellSize;
-  const h = comp.height * cellSize;
   const padding = cellSize * 0.08;
 
   ctx.save();
-  
+
   if (selected) {
     ctx.shadowColor = 'rgba(66, 165, 245, 1)';
     ctx.shadowBlur = 25;
   } else if (hovered) {
-    ctx.shadowColor = 'rgba(255, 215, 0, 0.8)';
-    ctx.shadowBlur = 20;
+    ctx.shadowColor = 'rgba(255, 215, 0, 0.9)';
+    ctx.shadowBlur = 22;
   } else {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 3;
   }
 
+  const cx = px + effW / 2;
+  const cy = py + effH / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.translate(-cx, -cy);
+
+  const drawPx = px;
+  const drawPy = py;
+  const drawW = comp.width * cellSize;
+  const drawH = comp.height * cellSize;
+
   const r = cellSize * 0.12;
   ctx.beginPath();
-  ctx.moveTo(px + padding + r, py + padding);
-  ctx.lineTo(px + w - padding - r, py + padding);
-  ctx.quadraticCurveTo(px + w - padding, py + padding, px + w - padding, py + padding + r);
-  ctx.lineTo(px + w - padding, py + h - padding - r);
-  ctx.quadraticCurveTo(px + w - padding, py + h - padding, px + w - padding - r, py + h - padding);
-  ctx.lineTo(px + padding + r, py + h - padding);
-  ctx.quadraticCurveTo(px + padding, py + h - padding, px + padding, py + h - padding - r);
-  ctx.lineTo(px + padding, py + padding + r);
-  ctx.quadraticCurveTo(px + padding, py + padding, px + padding + r, py + padding);
+  ctx.moveTo(drawPx + padding + r, drawPy + padding);
+  ctx.lineTo(drawPx + drawW - padding - r, drawPy + padding);
+  ctx.quadraticCurveTo(drawPx + drawW - padding, drawPy + padding, drawPx + drawW - padding, drawPy + padding + r);
+  ctx.lineTo(drawPx + drawW - padding, drawPy + drawH - padding - r);
+  ctx.quadraticCurveTo(drawPx + drawW - padding, drawPy + drawH - padding, drawPx + drawW - padding - r, drawPy + drawH - padding);
+  ctx.lineTo(drawPx + padding + r, drawPy + drawH - padding);
+  ctx.quadraticCurveTo(drawPx + padding, drawPy + drawH - padding, drawPx + padding, drawPy + drawH - padding - r);
+  ctx.lineTo(drawPx + padding, drawPy + padding + r);
+  ctx.quadraticCurveTo(drawPx + padding, drawPy + padding, drawPx + padding + r, drawPy + padding);
   ctx.closePath();
 
-  const gradient = ctx.createLinearGradient(px, py, px, py + h);
+  const gradient = ctx.createLinearGradient(drawPx, drawPy, drawPx, drawPy + drawH);
   gradient.addColorStop(0, lightenColor(comp.color, 20));
   gradient.addColorStop(1, comp.color);
   ctx.fillStyle = gradient;
@@ -287,6 +333,10 @@ function drawComponent(
     ctx.strokeStyle = '#2196f3';
     ctx.lineWidth = 4;
     ctx.setLineDash([8, 4]);
+  } else if (hovered) {
+    ctx.strokeStyle = '#ffc107';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 3]);
   } else {
     ctx.strokeStyle = darkenColor(comp.color, 25);
     ctx.lineWidth = 2;
@@ -295,11 +345,73 @@ function drawComponent(
   ctx.setLineDash([]);
 
   ctx.fillStyle = '#333';
-  const fontSize = Math.min(w, h) * 0.45;
+  const fontSize = Math.min(drawW, drawH) * 0.45;
   ctx.font = `${fontSize}px serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(comp.emoji, px + w / 2, py + h / 2);
+  ctx.fillText(comp.emoji, drawPx + drawW / 2, drawPy + drawH / 2);
+
+  if (rotation !== 0) {
+    ctx.fillStyle = 'rgba(33, 150, 243, 0.9)';
+    ctx.font = `bold ${cellSize * 0.22}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const indicatorX = drawPx + drawW - cellSize * 0.18;
+    const indicatorY = drawPy + cellSize * 0.18;
+    ctx.beginPath();
+    ctx.arc(indicatorX, indicatorY, cellSize * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText('↻', indicatorX, indicatorY);
+  }
+
+  ctx.restore();
+}
+
+function drawMovePreview(
+  ctx: CanvasRenderingContext2D,
+  comp: typeof COMPONENTS[number],
+  gridX: number,
+  gridY: number,
+  rotation: 0 | 90 | 180 | 270,
+  cellSize: number,
+  canPlace: boolean
+) {
+  const effW = (rotation === 90 || rotation === 270 ? comp.height : comp.width) * cellSize;
+  const effH = (rotation === 90 || rotation === 270 ? comp.width : comp.height) * cellSize;
+  const px = gridX * cellSize;
+  const py = gridY * cellSize;
+
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+
+  ctx.fillStyle = canPlace ? 'rgba(76, 175, 80, 0.25)' : 'rgba(244, 67, 54, 0.25)';
+  ctx.fillRect(px, py, effW, effH);
+
+  ctx.strokeStyle = canPlace ? '#4caf50' : '#f44336';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 4]);
+  ctx.strokeRect(px + 1, py + 1, effW - 2, effH - 2);
+  ctx.setLineDash([]);
+
+  const cx = px + effW / 2;
+  const cy = py + effH / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.translate(-cx, -cy);
+
+  const drawW = comp.width * cellSize;
+  const drawH = comp.height * cellSize;
+  const drawPx = px;
+  const drawPy = py;
+
+  ctx.globalAlpha = 0.75;
+  const fontSize = Math.min(drawW, drawH) * 0.45;
+  ctx.font = `${fontSize}px serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = canPlace ? '#2e7d32' : '#c62828';
+  ctx.fillText(comp.emoji, drawPx + drawW / 2, drawPy + drawH / 2);
 
   ctx.restore();
 }
@@ -335,6 +447,90 @@ function drawDragPreview(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(comp.emoji, px + w / 2, py + h / 2);
+
+  ctx.restore();
+}
+
+function drawSelectionBox(ctx: CanvasRenderingContext2D, box: SelectionBox) {
+  const minX = Math.min(box.startPixelX, box.endPixelX);
+  const minY = Math.min(box.startPixelY, box.endPixelY);
+  const w = Math.abs(box.endPixelX - box.startPixelX);
+  const h = Math.abs(box.endPixelY - box.startPixelY);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(33, 150, 243, 0.12)';
+  ctx.fillRect(minX, minY, w, h);
+
+  ctx.strokeStyle = '#2196f3';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(minX, minY, w, h);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(33, 150, 243, 0.8)';
+  const handleSize = 6;
+  const corners = [
+    [minX, minY],
+    [minX + w, minY],
+    [minX, minY + h],
+    [minX + w, minY + h],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.fillRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize);
+  }
+
+  ctx.restore();
+}
+
+function drawMultiSelectionOutline(
+  ctx: CanvasRenderingContext2D,
+  placedComponents: PlacedComponent[],
+  selectedInstanceIds: string[],
+  cellSize: number
+) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const selectedSet = new Set(selectedInstanceIds);
+
+  for (const placed of placedComponents) {
+    if (!selectedSet.has(placed.instanceId)) continue;
+    const comp = COMPONENTS.find(c => c.id === placed.componentId);
+    if (!comp) continue;
+    const effW = (placed.rotation === 90 || placed.rotation === 270 ? comp.height : comp.width);
+    const effH = (placed.rotation === 90 || placed.rotation === 270 ? comp.width : comp.height);
+    minX = Math.min(minX, placed.gridX);
+    minY = Math.min(minY, placed.gridY);
+    maxX = Math.max(maxX, placed.gridX + effW);
+    maxY = Math.max(maxY, placed.gridY + effH);
+  }
+
+  if (minX === Infinity) return;
+
+  const padding = cellSize * 0.1;
+  const px = minX * cellSize - padding;
+  const py = minY * cellSize - padding;
+  const w = (maxX - minX) * cellSize + padding * 2;
+  const h = (maxY - minY) * cellSize + padding * 2;
+
+  ctx.save();
+  ctx.strokeStyle = '#ff9800';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 5]);
+  ctx.strokeRect(px, py, w, h);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#ff9800';
+  ctx.font = `bold ${cellSize * 0.28}px sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  const label = `已选 ${selectedInstanceIds.length} 个`;
+  const labelW = ctx.measureText(label).width + cellSize * 0.3;
+  const labelH = cellSize * 0.4;
+  ctx.fillStyle = 'rgba(255, 152, 0, 0.95)';
+  ctx.beginPath();
+  ctx.roundRect(px, py - labelH, labelW, labelH, [4, 4, 0, 0]);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText(label, px + cellSize * 0.15, py - cellSize * 0.05);
 
   ctx.restore();
 }
